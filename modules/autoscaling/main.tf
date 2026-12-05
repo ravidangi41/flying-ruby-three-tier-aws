@@ -1,28 +1,26 @@
 module "iam_instance_profile" {
   source  = "terraform-in-action/iip/aws"
-  actions = ["logs:*", "rds:*"] #A
+  actions = ["logs:*", "rds:*"]
 }
 
 data "cloudinit_config" "config" {
   gzip          = true
   base64_encode = true
+
   part {
     content_type = "text/cloud-config"
-    content      = templatefile("${path.module}/cloud_config.yaml", merge(var.db_config, {
-        app_py_b64      = filebase64("${path.module}/app.py")
-        index_html_b64  = filebase64("${path.module}/frontend/index.html")
-        styles_css_b64  = filebase64("${path.module}/frontend/styles.css")
-        app_js_b64      = filebase64("${path.module}/frontend/app.js")
-      })) #B
+    content      = templatefile("${path.module}/cloud_config.yaml", var.db_config)
   }
 }
 
 data "aws_ami" "ubuntu" {
   most_recent = true
+
   filter {
     name   = "name"
     values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
   }
+
   owners = ["099720109477"]
 }
 
@@ -32,9 +30,11 @@ resource "aws_launch_template" "webserver" {
   instance_type = "t3.micro"
   user_data     = data.cloudinit_config.config.rendered
   key_name      = var.ssh_keypair
+
   iam_instance_profile {
     name = module.iam_instance_profile.name
   }
+
   vpc_security_group_ids = [var.sg.websvr]
 }
 
@@ -44,6 +44,7 @@ resource "aws_autoscaling_group" "webserver" {
   max_size            = 3
   vpc_zone_identifier = var.vpc.private_subnets
   target_group_arns   = module.alb.target_group_arns
+
   launch_template {
     id      = aws_launch_template.webserver.id
     version = aws_launch_template.webserver.latest_version
@@ -61,15 +62,16 @@ module "alb" {
 
   http_tcp_listeners = [
     {
-      port               = 80, #C
+      port               = 80
       protocol           = "HTTP"
       target_group_index = 0
     }
   ]
 
   target_groups = [
-    { name_prefix      = "websvr",
-      backend_protocol = "HTTP",
+    {
+      name_prefix      = "websvr"
+      backend_protocol = "HTTP"
       backend_port     = 8080
       target_type      = "instance"
     }
